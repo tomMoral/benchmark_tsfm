@@ -97,14 +97,24 @@ class Solver(BaseTSFMSolver):
         ]
         results = [None] * len(inputs)
         try:
-            for chunk in chunks:
+            while chunks:
+                chunk = chunks.pop()
                 batch = torch.stack([inputs[i] for i in chunk]).numpy()
-                with torch.no_grad():
-                    self.model.forecast(
-                        batch.transpose(0, 2, 1),  # (B, C, T)
-                        prediction_length=self.model.patch_size,
-                        symmetric_averaging=False,
-                    )
+                try:
+                    with torch.no_grad():
+                        self.model.forecast(
+                            batch.transpose(0, 2, 1),  # (B, C, T)
+                            prediction_length=self.model.patch_size,
+                            symmetric_averaging=False,
+                        )
+                except torch.OutOfMemoryError:
+                    # The budget counts attention scores only: halve the chunk
+                    if len(chunk) == 1:
+                        raise
+                    torch.cuda.empty_cache()
+                    half = len(chunk) // 2
+                    chunks += [chunk[:half], chunk[half:]]
+                    continue
                 # (B * C, tokens, D) -> per window (tokens, C * D), variates side
                 emb = rearrange(
                     captured["h"][:, :-1].float(),
