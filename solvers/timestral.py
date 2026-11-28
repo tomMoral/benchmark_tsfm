@@ -86,18 +86,33 @@ class Solver(BaseTSFMSolver):
         handle = self.model.model.transformer.register_forward_hook(
             lambda _, __, out: captured.update(h=out)
         )
-        results = []
+        # Windows of one shape are stacked into one call, within the SDPA budget
+        groups = {}
+        for i, inp in enumerate(inputs):
+            groups.setdefault(tuple(inp.shape), []).append(i)
+        chunks = [
+            chunk
+            for idxs in groups.values()
+            for chunk in self._split_rows(inputs, [None] * len(inputs), idxs)
+        ]
+        results = [None] * len(inputs)
         try:
-            for inp in inputs:
+            for chunk in chunks:
+                batch = torch.stack([inputs[i] for i in chunk]).numpy()
                 with torch.no_grad():
                     self.model.forecast(
-                        inp.numpy().T[None],  # (1, C, T)
+                        batch.transpose(0, 2, 1),  # (B, C, T)
                         prediction_length=self.model.patch_size,
                         symmetric_averaging=False,
                     )
-                # (C, tokens, D) -> (tokens, C * D), the variates side by side
-                emb = rearrange(captured["h"][:, :-1].float(), "c t d -> t (c d)")
-                results.append(emb.cpu())
+                # (B * C, tokens, D) -> per window (tokens, C * D), variates side
+                emb = rearrange(
+                    captured["h"][:, :-1].float(),
+                    "(b c) t d -> b t (c d)",
+                    b=len(chunk),
+                )
+                for i, e in zip(chunk, emb.cpu()):
+                    results[i] = e
         finally:
             handle.remove()
         return results
