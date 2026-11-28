@@ -21,7 +21,7 @@ import torch
 from einops import rearrange
 from timestral import TimestralForecaster
 
-from benchmark_utils.base_solver import BaseTSFMSolver
+from benchmark_utils.base_solver import BaseTSFMSolver, embed_in_batches
 from benchmark_utils.covariates import Covariates
 from benchmark_utils.forecasting_constants import CANONICAL_QUANTILE_LEVELS
 
@@ -86,46 +86,21 @@ class Solver(BaseTSFMSolver):
         handle = self.model.model.transformer.register_forward_hook(
             lambda _, __, out: captured.update(h=out)
         )
-        # Windows of one shape are stacked into one call, within the SDPA budget
-        groups = {}
-        for i, inp in enumerate(inputs):
-            groups.setdefault(tuple(inp.shape), []).append(i)
-        chunks = [
-            chunk
-            for idxs in groups.values()
-            for chunk in self._split_rows(inputs, [None] * len(inputs), idxs)
-        ]
-        results = [None] * len(inputs)
-        try:
-            while chunks:
-                chunk = chunks.pop()
-                batch = torch.stack([inputs[i] for i in chunk]).numpy()
-                try:
-                    with torch.no_grad():
-                        self.model.forecast(
-                            batch.transpose(0, 2, 1),  # (B, C, T)
-                            prediction_length=self.model.patch_size,
-                            symmetric_averaging=False,
-                        )
-                except torch.OutOfMemoryError:
-                    # The budget counts attention scores only: halve the chunk
-                    if len(chunk) == 1:
-                        raise
-                    torch.cuda.empty_cache()
-                    half = len(chunk) // 2
-                    chunks += [chunk[:half], chunk[half:]]
-                    continue
-                # (B * C, tokens, D) -> per window (tokens, C * D), variates side
-                emb = rearrange(
-                    captured["h"][:, :-1].float(),
-                    "(b c) t d -> b t (c d)",
-                    b=len(chunk),
+
+        def embed(x):  # (B, T, C) -> B windows of (tokens, C * D)
+            with torch.no_grad():
+                self.model.forecast(
+                    x.numpy().transpose(0, 2, 1),
+                    prediction_length=self.model.patch_size,
+                    symmetric_averaging=False,
                 )
-                for i, e in zip(chunk, emb.cpu()):
-                    results[i] = e
+            h = captured["h"][:, :-1].float().cpu()
+            return rearrange(h, "(b c) t d -> b t (c d)", b=len(x))
+
+        try:
+            return embed_in_batches(inputs, embed, self.inference_batch_size)
         finally:
             handle.remove()
-        return results
 
     def forecast_batch(
         self,
