@@ -11,6 +11,7 @@ References:
 """
 
 import numpy as np
+from sklearn.model_selection import train_test_split
 from timee import TimeeClassifier, TimeeMultivariateClassifier
 
 from benchmark_utils.adapters.base import BaseTSFMAdapter
@@ -32,13 +33,25 @@ def _to_timee_array(X):
     return out
 
 
+# The whole context goes through attention at once: beyond a few thousand long
+# multichannel windows it exceeds the GPU, so larger training sets are subsampled.
+MAX_CONTEXT = 1024
+
+
 class _TimeeAdapter(BaseTSFMAdapter):
     """In-context classification adapter wrapping a TimEE classifier."""
 
     def __init__(self, model, X_train, y_train):
         self.model = model
-        self.X_train = _to_timee_array(X_train)
-        self.y_train = np.asarray(y_train)
+        y_train = np.asarray(y_train)
+        keep = np.arange(len(y_train))
+        if len(keep) > MAX_CONTEXT:
+            # Same class proportions, fixed draw
+            keep, _ = train_test_split(
+                keep, train_size=MAX_CONTEXT, stratify=y_train, random_state=0
+            )
+        self.X_train = _to_timee_array([X_train[i] for i in keep])
+        self.y_train = y_train[keep]
 
     def predict(self, x):
         X_train, X_test = self.X_train, _to_timee_array(x)
