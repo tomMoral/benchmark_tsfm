@@ -16,6 +16,7 @@ explains how its two hooks serve each task.
 from abc import abstractmethod
 
 import numpy as np
+from scipy.interpolate import interp1d
 import pandas as pd
 import torch
 from sklearn.base import clone
@@ -34,12 +35,23 @@ from benchmark_utils.forecasting_constants import (
 SYNTH_TS_START = "2000-01-01"
 
 
+# Features per row at most: the tabular models were pretrained on <= 500 columns
+MAX_FEATURES = 500
+
+
 def to_tabular(X):
-    """Flatten a list of ``(T, C)`` samples into an ``(N, T*C)`` matrix."""
+    """Flatten a list of ``(T, C)`` samples into an ``(N, T*C)`` matrix.
+
+    Longer samples are interpolated along time to ``MAX_FEATURES // C`` steps.
+    """
     arr = np.asarray(X, dtype=np.float32)  # (N, T) or (N, T, C)
-    if arr.ndim == 3:
-        arr = arr.reshape(arr.shape[0], -1)  # flatten C into features
-    return arr
+    if arr.ndim == 2:
+        arr = arr[..., None]
+    n_steps = max(1, MAX_FEATURES // arr.shape[2])
+    if arr.shape[1] > n_steps:
+        grid = np.linspace(0, 1, arr.shape[1])
+        arr = interp1d(grid, arr, axis=1)(np.linspace(0, 1, n_steps))
+    return arr.reshape(arr.shape[0], -1).astype(np.float32)  # flatten C into features
 
 
 class _RegressorEngine(ForecastEngine):
