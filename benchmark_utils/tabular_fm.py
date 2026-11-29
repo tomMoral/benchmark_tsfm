@@ -25,6 +25,7 @@ from sklearn.preprocessing import FunctionTransformer
 from tabicl.forecast import TabICLForecaster
 from tabicl.forecast._engine import ForecastEngine
 
+from benchmark_utils.adapters.base import BaseTSFMAdapter
 from benchmark_utils.base_solver import BaseTSFMSolver
 from benchmark_utils.forecasting_constants import (
     CANONICAL_QUANTILE_LEVELS,
@@ -52,6 +53,26 @@ def to_tabular(X):
         grid = np.linspace(0, 1, arr.shape[1])
         arr = interp1d(grid, arr, axis=1)(np.linspace(0, 1, n_steps))
     return arr.reshape(arr.shape[0], -1).astype(np.float32)  # flatten C into features
+
+
+class _ChunkedClassifier(BaseTSFMAdapter):
+    """A fitted classifier that predicts its test rows in chunks.
+
+    Each test row only attends to the training rows, so the chunks give the
+    same labels as one call, with a bounded GPU memory.
+    """
+
+    def __init__(self, model, chunk_size):
+        self.model = model
+        self.chunk_size = chunk_size
+
+    def predict(self, x):
+        return np.concatenate(
+            [
+                self.model.predict(x[i : i + self.chunk_size])
+                for i in range(0, len(x), self.chunk_size)
+            ]
+        )
 
 
 class _RegressorEngine(ForecastEngine):
@@ -221,7 +242,8 @@ class TabularFMSolver(BaseTSFMSolver):
 
     def build_adapter(self, task, model):
         if task == "classification":
-            return model.fit(self.X_train, np.asarray(self.y_train))
+            model.fit(self.X_train, np.asarray(self.y_train))
+            return _ChunkedClassifier(model, self.inference_batch_size)
         return super().build_adapter(task, model)
 
     def forecast_batch(self, inputs, covariates, prediction_length):
