@@ -25,8 +25,8 @@ from sklearn.preprocessing import FunctionTransformer
 from tabicl.forecast import TabICLForecaster
 from tabicl.forecast._engine import ForecastEngine
 
-from benchmark_utils.adapters.base import BaseTSFMAdapter
 from benchmark_utils.base_solver import BaseTSFMSolver
+from benchmark_utils.in_context import InContextClassifier
 from benchmark_utils.forecasting_constants import (
     CANONICAL_QUANTILE_LEVELS,
     safe_freq,
@@ -55,36 +55,18 @@ def to_tabular(X):
     return arr.reshape(arr.shape[0], -1).astype(np.float32)  # flatten C into features
 
 
-class _ChunkedClassifier(BaseTSFMAdapter):
-    """A fitted classifier that predicts its test rows in chunks.
+class _TabularClassifier(InContextClassifier):
+    """A tabular classifier, fitted on its context at prediction time."""
 
-    Each test row only attends to the training rows, so the chunks give the
-    same labels as one call. A chunk that runs out of GPU memory is halved.
-    """
-
-    def __init__(self, model, chunk_size):
+    def __init__(self, model, X_train, y_train, chunk_size):
+        super().__init__(X_train, y_train, chunk_size)
         self.model = model
-        self.chunk_size = chunk_size
 
-    def predict(self, x):
-        preds, chunks = (
-            {},
-            [
-                (i, min(i + self.chunk_size, len(x)))
-                for i in range(0, len(x), self.chunk_size)
-            ],
-        )
-        while chunks:
-            start, stop = chunks.pop()
-            try:
-                preds[start] = self.model.predict(x[start:stop])
-            except Exception as e:  # TabPFN's OOM error is not a RuntimeError
-                if "out of memory" not in str(e) or stop - start == 1:
-                    raise
-                torch.cuda.empty_cache()
-                mid = (start + stop) // 2
-                chunks += [(start, mid), (mid, stop)]
-        return np.concatenate([preds[k] for k in sorted(preds)])
+    def fit_context(self, X, y):
+        self.model.fit(X, y)
+
+    def predict_chunk(self, x):
+        return self.model.predict(x)
 
 
 class _RegressorEngine(ForecastEngine):
@@ -254,8 +236,9 @@ class TabularFMSolver(BaseTSFMSolver):
 
     def build_adapter(self, task, model):
         if task == "classification":
-            model.fit(self.X_train, np.asarray(self.y_train))
-            return _ChunkedClassifier(model, self.inference_batch_size)
+            return _TabularClassifier(
+                model, self.X_train, self.y_train, self.inference_batch_size
+            )
         return super().build_adapter(task, model)
 
     def forecast_batch(self, inputs, covariates, prediction_length):
