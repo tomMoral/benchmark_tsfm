@@ -37,9 +37,10 @@ def _to_timee_array(X):
 
 
 def _gpu_refused(error):
-    """A CUDA out-of-memory or launch-grid error, which TimEE's own retry misses."""
-    return isinstance(error, torch.OutOfMemoryError) or (
-        "invalid configuration" in str(error)
+    """A CUDA out-of-memory or launch-grid error, raised by torch or by TimEE."""
+    message = str(error)
+    return isinstance(error, torch.OutOfMemoryError) or any(
+        s in message for s in ("invalid configuration", "OOM", "out of memory")
     )
 
 

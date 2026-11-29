@@ -59,7 +59,7 @@ class _ChunkedClassifier(BaseTSFMAdapter):
     """A fitted classifier that predicts its test rows in chunks.
 
     Each test row only attends to the training rows, so the chunks give the
-    same labels as one call, with a bounded GPU memory.
+    same labels as one call. A chunk that runs out of GPU memory is halved.
     """
 
     def __init__(self, model, chunk_size):
@@ -67,12 +67,24 @@ class _ChunkedClassifier(BaseTSFMAdapter):
         self.chunk_size = chunk_size
 
     def predict(self, x):
-        return np.concatenate(
+        preds, chunks = (
+            {},
             [
-                self.model.predict(x[i : i + self.chunk_size])
+                (i, min(i + self.chunk_size, len(x)))
                 for i in range(0, len(x), self.chunk_size)
-            ]
+            ],
         )
+        while chunks:
+            start, stop = chunks.pop()
+            try:
+                preds[start] = self.model.predict(x[start:stop])
+            except Exception as e:  # TabPFN's OOM error is not a RuntimeError
+                if "out of memory" not in str(e) or stop - start == 1:
+                    raise
+                torch.cuda.empty_cache()
+                mid = (start + stop) // 2
+                chunks += [(start, mid), (mid, stop)]
+        return np.concatenate([preds[k] for k in sorted(preds)])
 
 
 class _RegressorEngine(ForecastEngine):
