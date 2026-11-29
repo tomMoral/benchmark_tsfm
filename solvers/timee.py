@@ -10,6 +10,8 @@ References:
     https://huggingface.co/liamsbhoo/timee
 """
 
+import warnings
+
 import numpy as np
 import torch
 from sklearn.model_selection import train_test_split
@@ -34,9 +36,11 @@ def _to_timee_array(X):
     return out
 
 
-# The whole context goes through attention at once: beyond a few thousand long
-# multichannel windows it exceeds the GPU, so larger training sets are subsampled.
-MAX_CONTEXT = 1024
+def _gpu_refused(error):
+    """A CUDA out-of-memory or launch-grid error, which TimEE's own retry misses."""
+    return isinstance(error, torch.OutOfMemoryError) or (
+        "invalid configuration" in str(error)
+    )
 
 
 class _TimeeAdapter(BaseTSFMAdapter):
@@ -44,18 +48,34 @@ class _TimeeAdapter(BaseTSFMAdapter):
 
     def __init__(self, model, X_train, y_train):
         self.model = model
-        y_train = np.asarray(y_train)
-        keep = np.arange(len(y_train))
-        if len(keep) > MAX_CONTEXT:
-            # Same class proportions, fixed draw
+        self.X_train = list(X_train)
+        self.y_train = np.asarray(y_train)
+
+    def _context(self, size):
+        """``size`` training windows, with the class proportions, fixed draw."""
+        keep = np.arange(len(self.y_train))
+        if size < len(keep):
             keep, _ = train_test_split(
-                keep, train_size=MAX_CONTEXT, stratify=y_train, random_state=0
+                keep, train_size=size, stratify=self.y_train, random_state=0
             )
-        self.X_train = _to_timee_array([X_train[i] for i in keep])
-        self.y_train = y_train[keep]
+        return _to_timee_array([self.X_train[i] for i in keep]), self.y_train[keep]
 
     def predict(self, x):
-        X_train, X_test = self.X_train, _to_timee_array(x)
+        # The whole training set as context. When the GPU refuses even a single
+        # test window, the context is halved and the prediction starts over.
+        size = len(self.y_train)
+        while True:
+            X_train, y_train = self._context(size)
+            try:
+                return self._predict_chunks(X_train, y_train, _to_timee_array(x))
+            except RuntimeError as e:
+                if not _gpu_refused(e):
+                    raise
+                torch.cuda.empty_cache()
+                size //= 2
+                warnings.warn(f"TimEE context reduced to {size} training windows")
+
+    def _predict_chunks(self, X_train, y_train, X_test):
         # Without ensemble transforms, train and test are concatenated along N.
         if not getattr(self.model, "transforms", True):
             target = max(X_train.shape[-1], X_test.shape[-1])
@@ -69,21 +89,16 @@ class _TimeeAdapter(BaseTSFMAdapter):
                 X_test = np.pad(
                     X_test, ((0, 0), (0, 0), (pad, 0)), constant_values=np.nan
                 )
-        # All test windows at once, halved when the GPU refuses: a large batch of
-        # long multichannel windows exceeds the CUDA launch grid, an error that
-        # TimEE's own out-of-memory retry does not catch.
+        # All test windows at once, halved when the GPU refuses
         preds, chunks = {}, [(0, len(X_test))]
         while chunks:
             start, stop = chunks.pop()
             try:
-                preds[start] = self.model.predict(
-                    X_train, self.y_train, X_test[start:stop]
-                )[0]
+                preds[start] = self.model.predict(X_train, y_train, X_test[start:stop])[
+                    0
+                ]
             except RuntimeError as e:
-                too_big = isinstance(e, torch.OutOfMemoryError) or (
-                    "invalid configuration" in str(e)
-                )
-                if not too_big or stop - start == 1:
+                if not _gpu_refused(e) or stop - start == 1:
                     raise
                 torch.cuda.empty_cache()
                 mid = (start + stop) // 2
