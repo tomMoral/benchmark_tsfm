@@ -18,11 +18,13 @@ from abc import abstractmethod
 import numpy as np
 import pandas as pd
 import torch
+from joblib import Parallel, delayed
 from sklearn.base import clone
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import FunctionTransformer
 from tabicl import TabICLRegressor
 from tabicl.forecast import TabICLForecaster
+from tabicl.forecast._dispatch import SeriesDispatcher
 from tabicl.forecast._engine import ForecastEngine
 
 from benchmark_utils.base_solver import BaseTSFMSolver
@@ -33,6 +35,8 @@ from benchmark_utils.forecasting_constants import (
 
 # Anchor for synthesized timestamps, in ms so long yearly windows stay in range.
 SYNTH_TS_START = "2000-01-01"
+# One table per series barely loads a GPU: 8 workers take ~7.5 GB in all.
+WORKERS_PER_GPU = 8
 
 
 def to_tabular(X, length=None):
@@ -56,17 +60,33 @@ def to_tabular(X, length=None):
     return arr
 
 
+class _SharedGPUDispatcher(SeriesDispatcher):
+    """tabicl's dispatcher with ``WORKERS_PER_GPU`` loky workers on each GPU."""
+
+    def _dispatch_gpu(self, train_tsdf, test_tsdf, **kwargs):
+        n_gpus = torch.cuda.device_count()
+        ids = train_tsdf.item_ids
+        chunks = np.array_split(ids, min(n_gpus * WORKERS_PER_GPU, len(ids)))
+        predictions = Parallel(n_jobs=len(chunks), backend="loky")(
+            delayed(self._run_gpu_batch)(
+                train_tsdf.loc[chunk], test_tsdf.loc[chunk], gpu_id=i % n_gpus, **kwargs
+            )
+            for i, chunk in enumerate(chunks)
+        )
+        return pd.concat(predictions)
+
+
 class _RegressorEngine(ForecastEngine):
     """tabicl ForecastEngine that fits a given regressor on each series.
 
-    Only the per-series inference routine changes. tabicl's SeriesDispatcher
-    runs it on each series in loky processes (up to 8 on CPU, one per GPU
-    with several GPUs) or in the main process on a single GPU. The engine is
-    pickled to those processes, so the regressor must be unfitted.
+    The per-series inference routine runs in loky processes: up to 8 on CPU,
+    ``WORKERS_PER_GPU`` per GPU. The engine is pickled to those processes, so
+    the regressor must be unfitted.
     """
 
     def __init__(self, regressor, predict_quantiles):
         super().__init__()
+        self._dispatcher = _SharedGPUDispatcher(inference_fn=self._inference_routine)
         self._regressor = regressor
         self._predict_quantiles = predict_quantiles
 
