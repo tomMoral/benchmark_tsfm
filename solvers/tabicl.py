@@ -9,9 +9,9 @@ References:
     https://huggingface.co/tabicl
 """
 
-from tabicl import TabICLClassifier, TabICLRegressor
+from tabicl import TabICLClassifier
 
-from benchmark_utils.tabular_fm import TabularFMSolver
+from benchmark_utils.tabular_fm import LoadOnceTabICLRegressor, TabularFMSolver
 
 
 class Solver(TabularFMSolver):
@@ -37,7 +37,7 @@ class Solver(TabularFMSolver):
         )
 
     def make_regressor(self):
-        return TabICLRegressor(
+        return LoadOnceTabICLRegressor(
             checkpoint_version=f"tabicl-regressor-{self.version}.ckpt",
             n_estimators=self.n_estimators,
         )

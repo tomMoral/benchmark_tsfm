@@ -21,6 +21,7 @@ import torch
 from sklearn.base import clone
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import FunctionTransformer
+from tabicl import TabICLRegressor
 from tabicl.forecast import TabICLForecaster
 from tabicl.forecast._engine import ForecastEngine
 
@@ -77,6 +78,22 @@ class _RegressorEngine(ForecastEngine):
         result = {"target": q.mean(axis=1)}
         result.update({level: q[:, i] for i, level in enumerate(quantiles)})
         return result
+
+
+class LoadOnceTabICLRegressor(TabICLRegressor):
+    """TabICLRegressor that reads its checkpoint once per process.
+
+    Forecasting fits one clone per series: each fit would reread the checkpoint.
+    """
+
+    _networks = {}
+
+    def _load_model(self):
+        key = (self.model_path, self.checkpoint_version)
+        if key not in self._networks:
+            super()._load_model()
+            self._networks[key] = (self.model_, self.model_config_, self.model_path_)
+        self.model_, self.model_config_, self.model_path_ = self._networks[key]
 
 
 def forecast_windows(forecaster, inputs, prediction_length, quantile_levels, freq):
