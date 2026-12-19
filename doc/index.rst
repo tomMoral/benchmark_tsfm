@@ -30,11 +30,10 @@ than the best score of any one of them.
 
    </div>
    <script>
-   // Show the time series example, and follow the theme switch of the page.
+   // The figure follows the theme switch of the page.
    (() => {
      const html = document.documentElement;
      const svgs = document.querySelectorAll("#bo-add, #bo-add-v");
-     svgs.forEach((svg) => svg.setAttribute("data-example", "ts"));
      const sync = () => svgs.forEach((svg) => svg.setAttribute("data-theme", html.dataset.theme || "light"));
      sync();
      new MutationObserver(sync).observe(html, {attributes: true, attributeFilter: ["data-theme"]});
