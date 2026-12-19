@@ -73,6 +73,7 @@ instance/
 docs/_build/
 doc/_build/
 doc/generated/
+doc/_static/benchopt_add_method*.svg
 
 # PyBuilder
 .pybuilder/

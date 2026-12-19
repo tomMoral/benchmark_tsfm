@@ -3,11 +3,26 @@
 import importlib.util
 import sys
 from pathlib import Path
+from urllib.request import urlopen
 
 DOC_DIR = Path(__file__).parent
 sys.path.insert(0, str(DOC_DIR / "_ext"))
 # benchmark_utils is imported by autodoc and the registry directive.
 sys.path.insert(0, str(DOC_DIR.parent))
+
+# The landing page figures live in benchopt/communication_materials. Fetch
+# them before the build, keeping the last copy when offline.
+COMM_URL = (
+    "https://raw.githubusercontent.com/benchopt/communication_materials/main/"
+)
+for name in ["benchopt_add_method.svg", "benchopt_add_method_v.svg"]:
+    path = DOC_DIR / "_static" / name
+    try:
+        url = f"{COMM_URL}landing_figures/web/{name}"
+        path.write_bytes(urlopen(url, timeout=30).read())
+    except OSError:
+        if not path.exists():
+            raise
 
 project = "TSRadar"
 author = "TSRadar contributors"
