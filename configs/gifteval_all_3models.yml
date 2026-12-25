@@ -1,0 +1,67 @@
+# benchopt run . --config configs/gifteval_all_3models.yml --no-plot
+# Full GiftEval-short (55 datasets) x 3 models. Giants ordered last.
+n-repetitions: 1
+max-runs: 1
+output: gifteval_all_3models
+
+solver:
+  - TabICL-v2
+  - TabPFN-v2
+  - Chronos2
+
+dataset:
+  - "GiftEval[dataset_name=bitbrains_fast_storage/5T,term=short,n_windows=1]"
+  - "GiftEval[dataset_name=bitbrains_fast_storage/H,term=short,n_windows=1]"
+  - "GiftEval[dataset_name=bitbrains_rnd/5T,term=short,n_windows=1]"
+  - "GiftEval[dataset_name=bitbrains_rnd/H,term=short,n_windows=1]"
+  - "GiftEval[dataset_name=bizitobs_application/10S,term=short,n_windows=1]"
+  - "GiftEval[dataset_name=bizitobs_l2c/5T,term=short,n_windows=1]"
+  - "GiftEval[dataset_name=bizitobs_l2c/H,term=short,n_windows=1]"
+  - "GiftEval[dataset_name=bizitobs_service/10S,term=short,n_windows=1]"
+  - "GiftEval[dataset_name=covid_deaths/D,term=short,n_windows=1]"
+  - "GiftEval[dataset_name=electricity/15T,term=short,n_windows=1]"
+  - "GiftEval[dataset_name=electricity/D,term=short,n_windows=1]"
+  - "GiftEval[dataset_name=electricity/H,term=short,n_windows=1]"
+  - "GiftEval[dataset_name=electricity/W,term=short,n_windows=1]"
+  - "GiftEval[dataset_name=ett1/15T,term=short,n_windows=1]"
+  - "GiftEval[dataset_name=ett1/D,term=short,n_windows=1]"
+  - "GiftEval[dataset_name=ett1/H,term=short,n_windows=1]"
+  - "GiftEval[dataset_name=ett1/W,term=short,n_windows=1]"
+  - "GiftEval[dataset_name=ett2/15T,term=short,n_windows=1]"
+  - "GiftEval[dataset_name=ett2/D,term=short,n_windows=1]"
+  - "GiftEval[dataset_name=ett2/H,term=short,n_windows=1]"
+  - "GiftEval[dataset_name=ett2/W,term=short,n_windows=1]"
+  - "GiftEval[dataset_name=hierarchical_sales/D,term=short,n_windows=1]"
+  - "GiftEval[dataset_name=hierarchical_sales/W,term=short,n_windows=1]"
+  - "GiftEval[dataset_name=hospital/M,term=short,n_windows=1]"
+  - "GiftEval[dataset_name=jena_weather/10T,term=short,n_windows=1]"
+  - "GiftEval[dataset_name=jena_weather/D,term=short,n_windows=1]"
+  - "GiftEval[dataset_name=jena_weather/H,term=short,n_windows=1]"
+  - "GiftEval[dataset_name=kdd_cup_2018/D,term=short,n_windows=1]"
+  - "GiftEval[dataset_name=kdd_cup_2018/H,term=short,n_windows=1]"
+  - "GiftEval[dataset_name=loop_seattle/5T,term=short,n_windows=1]"
+  - "GiftEval[dataset_name=loop_seattle/D,term=short,n_windows=1]"
+  - "GiftEval[dataset_name=loop_seattle/H,term=short,n_windows=1]"
+  - "GiftEval[dataset_name=m4_hourly/H,term=short,n_windows=1]"
+  - "GiftEval[dataset_name=m4_weekly/W,term=short,n_windows=1]"
+  - "GiftEval[dataset_name=m_dense/D,term=short,n_windows=1]"
+  - "GiftEval[dataset_name=m_dense/H,term=short,n_windows=1]"
+  - "GiftEval[dataset_name=restaurant/D,term=short,n_windows=1]"
+  - "GiftEval[dataset_name=saugeen/D,term=short,n_windows=1]"
+  - "GiftEval[dataset_name=saugeen/M,term=short,n_windows=1]"
+  - "GiftEval[dataset_name=saugeen/W,term=short,n_windows=1]"
+  - "GiftEval[dataset_name=solar/10T,term=short,n_windows=1]"
+  - "GiftEval[dataset_name=solar/D,term=short,n_windows=1]"
+  - "GiftEval[dataset_name=solar/H,term=short,n_windows=1]"
+  - "GiftEval[dataset_name=solar/W,term=short,n_windows=1]"
+  - "GiftEval[dataset_name=sz_taxi/15T,term=short,n_windows=1]"
+  - "GiftEval[dataset_name=sz_taxi/H,term=short,n_windows=1]"
+  - "GiftEval[dataset_name=us_births/D,term=short,n_windows=1]"
+  - "GiftEval[dataset_name=us_births/M,term=short,n_windows=1]"
+  - "GiftEval[dataset_name=us_births/W,term=short,n_windows=1]"
+  - "GiftEval[dataset_name=car_parts/M,term=short,n_windows=1]"
+  - "GiftEval[dataset_name=m4_daily/D,term=short,n_windows=1]"
+  - "GiftEval[dataset_name=m4_quarterly/Q,term=short,n_windows=1]"
+  - "GiftEval[dataset_name=m4_yearly/A,term=short,n_windows=1]"
+  - "GiftEval[dataset_name=temperature_rain/D,term=short,n_windows=1]"
+  - "GiftEval[dataset_name=m4_monthly/M,term=short,n_windows=1]"
