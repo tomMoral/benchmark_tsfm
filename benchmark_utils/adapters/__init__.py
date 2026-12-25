@@ -7,6 +7,7 @@ from .encoder import (
     MeanPooler,
     UnpooledEncoder,
 )
+from .classifier_icl import ClassifierICLAdapter
 from .forecast_residual import ForecastResidualAdapter
 from .linear_probe import LinearProbeAdapter
 
@@ -25,5 +26,6 @@ __all__ = [
     "LastPooler",
     "Encoder",
     "LinearProbeAdapter",
+    "ClassifierICLAdapter",
     "ForecastResidualAdapter",
 ]

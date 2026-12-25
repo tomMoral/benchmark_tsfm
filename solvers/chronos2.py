@@ -47,6 +47,9 @@ class Solver(LinearProbeHead, BaseTSFMSolver):
         Chronos-3.
     cross_learning : bool
         Share information across the series of a batch.
+    icl_encoding : str
+        With ``classifier="icl"``, how labels are given: "series" or
+        "label_row", see :class:`ClassifierICLAdapter`.
     """
 
     name = "Chronos2"
@@ -60,6 +63,7 @@ class Solver(LinearProbeHead, BaseTSFMSolver):
     parameters = {
         "version": ["2", "3-base"],
         "cross_learning": [True],
+        "icl_encoding": ["series"],
     }
 
     @property
@@ -72,6 +76,11 @@ class Solver(LinearProbeHead, BaseTSFMSolver):
             return "amazon/chronos-2"
         org = "amazon" if self.version.startswith("3") else "autogluon"
         return f"{org}/chronos-{self.version}"
+
+    def skip(self):
+        if self.classifier == "icl" and self.cross_learning:
+            return "in-context classification needs cross_learning=False"
+        return super().skip()
 
     def load_model(self, device, dtype):
         if self.version.startswith("3"):

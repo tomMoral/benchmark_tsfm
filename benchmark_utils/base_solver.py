@@ -11,6 +11,7 @@ from sklearn.linear_model import LogisticRegression, Ridge
 
 from benchmark_utils.adapters.base import BaseTSFMAdapter
 from benchmark_utils.adapters.forecast_residual import ForecastResidualAdapter
+from benchmark_utils.adapters.classifier_icl import ClassifierICLAdapter
 from benchmark_utils.adapters.linear_probe import LinearProbeAdapter
 from benchmark_utils.covariates import Covariates
 from benchmark_utils.inputs import ForecastInput
@@ -416,6 +417,7 @@ class BaseTSFMSolver(BaseSolver):
         classification
             1. embed_batch     (flat embedding + LinearProbeAdapter)
             2. time_embed_batch (mean-pooled temporal embedding + LinearProbeAdapter)
+            With ``classifier="icl"``: forecast_batch (ClassifierICLAdapter)
         anomaly_detection
             1. forecast_batch  (forecast-error score, via ForecastResidualAdapter)
             2. embed_batch     (distance-from-mean score, via LinearProbeAdapter)
@@ -457,6 +459,17 @@ class BaseTSFMSolver(BaseSolver):
                 )
 
             case "classification":
+                if getattr(self, "classifier", None) == "icl":
+                    if not self.can_forecast:
+                        raise NotImplementedError(
+                            f"{self.name} must implement forecast_batch "
+                            "for classifier='icl'"
+                        )
+                    adapter = ClassifierICLAdapter(
+                        self, encoding=getattr(self, "icl_encoding", "series")
+                    )
+                    adapter.fit(self.X_train, self.y_train)
+                    return adapter
                 if self.can_embed:
                     encoder = _SolverEmbedEncoder(self)
                 elif self.can_time_embed:
